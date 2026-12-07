@@ -278,21 +278,23 @@ class AbstractServer(Generic[WT]):
         if not (cert and key):
             self.ssl_ctx = (False, None, None, None, str(proto), None, [], False)
             return
-        # uneeded?
+        # Keep symlinks intact so new workers can open the current certificates.
+        cert_path = str(cert.absolute())
+        key_path = str(key.absolute())
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(str(cert.resolve()), str(key.resolve()), password)
+        ctx.load_cert_chain(cert_path, key_path, password)
         #: build ctx
         if client_verify and not ca:
             logger.warning('SSL client verification requires a CA certificate, ignoring')
             client_verify = False
         self.ssl_ctx = (
             True,
-            str(cert.resolve()),
-            str(key.resolve()),
+            cert_path,
+            key_path,
             password,
             str(proto),
-            str(ca.resolve()) if ca else None,
-            [str(item.resolve()) for item in crl],
+            str(ca.absolute()) if ca else None,
+            [str(item.absolute()) for item in crl],
             client_verify,
         )
 

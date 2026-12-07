@@ -1,11 +1,49 @@
 import json
 import pathlib
+import shutil
 import socket
 import ssl
 
 import httpx
 import pytest
 import websockets
+
+from granian import Granian
+
+
+def test_tls_certificate_paths_follow_rotation(tmp_path, monkeypatch):
+    fixtures = pathlib.Path(__file__).parent / 'fixtures' / 'tls'
+    old = tmp_path / 'old'
+    new = tmp_path / 'new'
+    for target in (old, new):
+        target.mkdir()
+        for name in ('cert.pem', 'key.pem'):
+            shutil.copyfile(fixtures / name, target / name)
+
+    live = tmp_path / 'live'
+    live.mkdir()
+    try:
+        for name in ('cert.pem', 'key.pem'):
+            (live / name).symlink_to(old / name)
+    except OSError as exc:
+        if getattr(exc, 'winerror', None) == 1314:
+            pytest.skip('creating a symlink requires additional privileges on Windows')
+        raise
+
+    monkeypatch.chdir(tmp_path)
+    server = Granian(
+        'tests.apps.asgi:app', ssl_cert=pathlib.Path('live/cert.pem'), ssl_key=pathlib.Path('live/key.pem')
+    )
+
+    for name in ('cert.pem', 'key.pem'):
+        replacement = tmp_path / name
+        replacement.symlink_to(new / name)
+        replacement.replace(live / name)
+    shutil.rmtree(old)
+
+    _, cert, key, passphrase, *_ = server.ssl_ctx
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key, passphrase)
 
 
 @pytest.mark.asyncio
