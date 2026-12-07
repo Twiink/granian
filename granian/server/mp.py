@@ -102,6 +102,9 @@ class WorkerProcess(AbstractWorker):
     def _id(self):
         return self.inner.pid
 
+    def _exited_cleanly(self):
+        return self.inner.exitcode == 0
+
     def terminate(self):
         self.interrupt_by_parent = True
         self.inner.terminate()

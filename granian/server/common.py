@@ -55,10 +55,16 @@ class AbstractWorker:
     def _id(self):
         raise NotImplementedError
 
+    def _exited_cleanly(self):
+        return False
+
     def _watcher(self):
         self.inner.join()
         if not self.interrupt_by_parent:
-            logger.error(f'Unexpected exit from worker-{self.idx + 1}')
+            if self._exited_cleanly():
+                logger.info(f'Worker-{self.idx + 1} exited normally')
+            else:
+                logger.error(f'Unexpected exit from worker-{self.idx + 1}')
             if self.parent.reload_on_changes and self.parent.reload_ignore_worker_failure:
                 return
             self.parent.interrupt_children.append(self.idx)
@@ -558,8 +564,10 @@ class AbstractServer(Generic[WT]):
                 self.interrupt_children.clear()
                 self.respawned_wrks.clear()
                 self.main_loop_interrupt.clear()
+                had_failed_worker = any(not self.wrks[idx]._exited_cleanly() for idx in workers)
                 self._respawn_workers(workers, spawn_target, target_loader)
-                self._metrics.incr_respawn_err(1)
+                if had_failed_worker:
+                    self._metrics.incr_respawn_err(1)
 
             if self.reload_signal:
                 self._reload(spawn_target, target_loader)
